@@ -37,3 +37,9 @@ module "subnet_public_b" {
   availability_zone = "ap-south-1b"
   name              = "taskforge-dev-public-b"
 }
+
+module "igw" {
+  source      = "../../modules/igw"
+  aws_vpc_id  = module.vpc.vpc_id
+  name        = "taskforge-dev-igw"
+}
