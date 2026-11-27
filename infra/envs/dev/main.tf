@@ -39,7 +39,7 @@ module "subnet_public_b" {
 }
 
 module "igw" {
-  source      = "../../modules/igw"
-  aws_vpc_id  = module.vpc.vpc_id
-  name        = "taskforge-dev-igw"
+  source = "../../modules/igw"
+  vpc_id = module.vpc.vpc_id
+  name   = "taskforge-dev-igw"
 }
