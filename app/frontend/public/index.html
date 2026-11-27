@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskForge</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+    form { display: flex; gap: .5rem; margin-bottom: 1rem; }
+    input { padding: .4rem; } input[name=title] { flex: 1; } input[name=description] { flex: 2; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+    .s { padding: .1rem .4rem; border-radius: 4px; font-size: .8rem; }
+    .pending,.processing { background: #e8eefc; } .retrying { background: #fff3cd; }
+    .done { background: #d4edda; } .failed { background: #f8d7da; }
+    code { font-size: .8rem; } .hint { color: #666; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <h1>TaskForge</h1>
+  <p class="hint">Put <b>fail</b> in a title to watch retries → DLQ, or <b>slow</b> for a 15s job.</p>
+  <form id="f">
+    <input name="title" placeholder="Title" required maxlength="200">
+    <input name="description" placeholder="Description" maxlength="2000">
+    <button>Add</button>
+  </form>
+  <fieldset style="margin-bottom:1rem">
+    <legend>Load test</legend>
+    Send <input id="burstCount" type="number" value="50" min="1" max="1000" style="width:5rem">
+    tasks in parallel
+    <button id="burstBtn" type="button">Send</button>
+    <span id="burstResult" class="hint"></span>
+  </fieldset>
+  <p id="err" style="color:#b00"></p>
+  <table>
+    <thead><tr><th>#</th><th>Title</th><th>Status</th><th>Attempts</th><th>Result / error</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <script src="app.js"></script>
+</body>
+</html>

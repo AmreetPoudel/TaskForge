@@ -1,0 +1,56 @@
+# Local dev stack: docker compose up --build  ->  http://localhost:8080
+x-backend: &backend
+  image: taskforge-backend:local
+  environment:
+    DB_HOST: db
+    DB_USER: taskforge
+    DB_PASSWORD: taskforge
+    DB_NAME: taskforge
+    QUEUE_URL: http://sqs:9324/000000000000/task-events
+    MAX_RECEIVE_COUNT: "3"
+    AWS_ENDPOINT_URL: http://sqs:9324
+    AWS_REGION: us-east-1
+    AWS_DEFAULT_REGION: us-east-1
+    AWS_ACCESS_KEY_ID: local      # dummy values for ElasticMQ only
+    AWS_SECRET_ACCESS_KEY: local
+  depends_on:
+    db: { condition: service_healthy }
+    sqs: { condition: service_started }
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: taskforge
+      POSTGRES_PASSWORD: taskforge
+      POSTGRES_DB: taskforge
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskforge"]
+      interval: 2s
+      retries: 20
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  sqs:
+    image: softwaremill/elasticmq-native:1.6.11
+    volumes: [./local/elasticmq.conf:/opt/elasticmq.conf:ro]
+    ports: ["9325:9325"]   # ElasticMQ web UI: http://localhost:9325 (see the DLQ)
+
+  api:
+    <<: *backend
+    build:                 # api builds the image...
+      context: ./backend
+      target: runtime
+    ports: ["8000:8000"]
+
+  worker:
+    <<: *backend
+    pull_policy: never     # ...worker reuses the same image (different command)
+    command: ["python", "-m", "taskforge.worker"]
+
+  frontend:
+    build: ./frontend
+    ports: ["8080:8080"]
+    depends_on: [api]
+
+volumes:
+  pgdata:

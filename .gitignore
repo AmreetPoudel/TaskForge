@@ -1,0 +1,27 @@
+# Local / agent notes (not for GitHub)
+AGENT.md
+CLAUDE.md
+.claude/
+docs/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Secrets / env
+.env
+.env.*
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
