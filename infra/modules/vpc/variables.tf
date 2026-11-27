@@ -1,4 +1,4 @@
-variable vpc_cidr {
+variable "vpc_cidr" {
   type        = string
   description = "The subnet CIDR block for the VPC."
 }
