@@ -15,7 +15,7 @@ provider "aws" {
 
 
 resource "aws_s3_bucket" "taskforge_terraform_state" {
-  bucket = "taskforge-terraform-state"
+  bucket = "taskforge-amrit-terraform-state"
 
   # LAB SETTING: everything (including this bucket) is destroyed after each
   # session to keep the AWS bill at zero while learning.

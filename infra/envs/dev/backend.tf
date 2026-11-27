@@ -1,6 +1,6 @@
 terraform {
   backend "s3" {
-    bucket       = "taskforge-terraform-state"
+    bucket       = "taskforge-amrit-terraform-state"
     key          = "envs/dev/terraform.tfstate"
     region       = "ap-south-1"
     encrypt      = true
