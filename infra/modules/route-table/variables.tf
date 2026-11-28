@@ -10,7 +10,14 @@ variable "cidr_block" {
 
 variable "gateway_id" {
   type        = string
-  description = "Target of the route, e.g. the internet gateway ID for a public route table."
+  default     = null
+  description = "Internet gateway ID (public route table). Leave null for NAT routes."
+}
+
+variable "nat_gateway_id" {
+  type        = string
+  default     = null
+  description = "NAT gateway ID (private route table). Leave null for IGW routes."
 }
 
 variable "name" {
