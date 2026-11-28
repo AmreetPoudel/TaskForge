@@ -87,3 +87,48 @@ module "rt_private" {
   subnet_ids     = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
 }
 
+module "sg_alb" {
+  source = "../../modules/security-group"
+  name   = "taskforge-dev-alb-sg"
+  vpc_id = module.vpc.vpc_id
+  ingress_rules = [
+    { port = 80, cidr = "0.0.0.0/0", description = "Allow HTTP from the internet." },
+  ]
+  allow_all_egress = true
+}
+
+module "sg_frontend" {
+  source = "../../modules/security-group"
+  name   = "taskforge-dev-frontend-sg"
+  vpc_id = module.vpc.vpc_id
+  ingress_rules = [
+    { port = 8080, source_sg_id = module.sg_alb.sg_id, description = "Allow HTTP from the ALB." },
+  ]
+  allow_all_egress = true
+
+}
+module "sg_worker" {
+  source = "../../modules/security-group"
+  name   = "taskforge-dev-worker-sg"
+  vpc_id = module.vpc.vpc_id
+}
+
+module "sg_api" {
+  source = "../../modules/security-group"
+  name   = "taskforge-dev-api-sg"
+  vpc_id = module.vpc.vpc_id
+  ingress_rules = [
+    { port = 8000, source_sg_id = module.sg_alb.sg_id, description = "Allow HTTP from the ALB." },
+  ]
+  allow_all_egress = true
+}
+module "sg_rds" {
+  source = "../../modules/security-group"
+  name   = "taskforge-dev-rds-sg"
+  vpc_id = module.vpc.vpc_id
+  ingress_rules = [
+    { port = 5432, source_sg_id = module.sg_api.sg_id, description = "Allow Postgres from the API." },
+    { port = 5432, source_sg_id = module.sg_worker.sg_id, description = "Allow Postgres from the worker." },
+  ]
+  allow_all_egress = false
+}
