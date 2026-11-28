@@ -43,3 +43,13 @@ module "igw" {
   vpc_id = module.vpc.vpc_id
   name   = "taskforge-dev-igw"
 }
+# Public route table: all internet traffic (0.0.0.0/0) goes to the IGW.
+# Associated with both public subnets -> this is what makes them "public".
+module "rt_public" {
+  source     = "../../modules/route-table"
+  vpc_id     = module.vpc.vpc_id
+  name       = "taskforge-dev-public"
+  cidr_block = "0.0.0.0/0"
+  gateway_id = module.igw.igw_id
+  subnet_ids = [module.subnet_public_a.subnet_id, module.subnet_public_b.subnet_id]
+}
