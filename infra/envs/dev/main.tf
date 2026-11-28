@@ -58,7 +58,7 @@ module "rt_public" {
 # production: one NAT per AZ so an AZ outage doesn't cut the other AZ off).
 # depends_on: the NAT sends traffic out via the IGW, but nothing references the
 # IGW directly, so we tell Terraform the order explicitly.
-module "nat" {
+module "ngw" {
   source     = "../../modules/nat-gateway"
   name       = "taskforge-dev-nat"
   subnet_id  = module.subnet_public_a.subnet_id
