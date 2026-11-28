@@ -132,3 +132,8 @@ module "sg_rds" {
   ]
   allow_all_egress = false
 }
+# Task event queue + DLQ. Worker must use MAX_RECEIVE_COUNT = max_receive_count.
+module "sqs" {
+  source = "../../modules/sqs"
+  name   = "taskforge-dev-task-events"
+}
