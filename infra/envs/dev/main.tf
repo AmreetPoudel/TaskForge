@@ -53,3 +53,14 @@ module "rt_public" {
   gateway_id = module.igw.igw_id
   subnet_ids = [module.subnet_public_a.subnet_id, module.subnet_public_b.subnet_id]
 }
+
+# One NAT gateway in public-a, shared by both private subnets (lab: saves cost;
+# production: one NAT per AZ so an AZ outage doesn't cut the other AZ off).
+# depends_on: the NAT sends traffic out via the IGW, but nothing references the
+# IGW directly, so we tell Terraform the order explicitly.
+module "nat" {
+  source     = "../../modules/nat-gateway"
+  name       = "taskforge-dev-nat"
+  subnet_id  = module.subnet_public_a.subnet_id
+  depends_on = [module.igw]
+}
