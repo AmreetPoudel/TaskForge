@@ -165,3 +165,89 @@ module "ecr_frontend" {
   source = "../../modules/ecr"
   name   = "taskforge-dev/frontend"
 }
+
+# ---------- Logs: one log group per ECS service ----------
+module "log_frontend" {
+  source = "../../modules/log-group"
+  name   = "/ecs/taskforge-dev/frontend"
+}
+
+module "log_api" {
+  source = "../../modules/log-group"
+  name   = "/ecs/taskforge-dev/api"
+}
+
+module "log_worker" {
+  source = "../../modules/log-group"
+  name   = "/ecs/taskforge-dev/worker"
+}
+
+# ---------- IAM: execution role (used by ECS to start tasks, shared) ----------
+data "aws_iam_policy_document" "ecs_execution" {
+  # ECR login token: registry-wide, cannot be limited to one repo.
+  statement {
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    actions = [
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
+      "ecr:BatchCheckLayerAvailability",
+    ]
+    resources = [module.ecr_backend.repository_arn, module.ecr_frontend.repository_arn]
+  }
+
+  # ":*" = any log stream inside the group (one stream per task).
+  statement {
+    actions = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = [
+      "${module.log_frontend.arn}:*",
+      "${module.log_api.arn}:*",
+      "${module.log_worker.arn}:*",
+    ]
+  }
+
+  # ECS reads the DB password and injects it as DB_PASSWORD at task start.
+  statement {
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [module.rds.master_user_secret_arn]
+  }
+}
+
+module "role_ecs_execution" {
+  source      = "../../modules/iam-role"
+  name        = "taskforge-dev-ecs-execution"
+  service     = "ecs-tasks.amazonaws.com"
+  policy_json = data.aws_iam_policy_document.ecs_execution.json
+}
+
+# ---------- IAM: task roles (used by our app code) ----------
+data "aws_iam_policy_document" "api" {
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [module.sqs.queue_arn]
+  }
+}
+
+module "role_api" {
+  source      = "../../modules/iam-role"
+  name        = "taskforge-dev-api"
+  service     = "ecs-tasks.amazonaws.com"
+  policy_json = data.aws_iam_policy_document.api.json
+}
+
+data "aws_iam_policy_document" "worker" {
+  statement {
+    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage"]
+    resources = [module.sqs.queue_arn]
+  }
+}
+
+module "role_worker" {
+  source      = "../../modules/iam-role"
+  name        = "taskforge-dev-worker"
+  service     = "ecs-tasks.amazonaws.com"
+  policy_json = data.aws_iam_policy_document.worker.json
+}
