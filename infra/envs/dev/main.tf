@@ -154,3 +154,14 @@ module "rds" {
   db_subnet_group_name   = module.db_subnet_group.name
   vpc_security_group_ids = [module.sg_rds.sg_id]
 }
+
+# One ECR repo per image. CI pushes here later; ECS pulls from here.
+module "ecr_backend" {
+  source = "../../modules/ecr"
+  name   = "taskforge-dev/backend"
+}
+
+module "ecr_frontend" {
+  source = "../../modules/ecr"
+  name   = "taskforge-dev/frontend"
+}
