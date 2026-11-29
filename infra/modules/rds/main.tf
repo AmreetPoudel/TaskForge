@@ -1,28 +1,23 @@
 resource "aws_db_instance" "this" {
-  identifier     = var.name
+  identifier     = var.name # name shown in the RDS console
   engine         = var.engine
   engine_version = var.engine_version
-  instance_class = var.instance_class
+  instance_class = var.instance_class # size (CPU/RAM)
 
-  allocated_storage = 20
+  allocated_storage = 20    # GB
   storage_type      = "gp3" # newer + cheaper than gp2
-  storage_encrypted = true  # encryption at rest (off by default for RDS)
+  storage_encrypted = true  # encrypted disk (off by default)
 
-  db_name  = var.db_name
-  username = var.username
-  # RDS creates the password and stores it in Secrets Manager.
-  # Never in code, never as plain text in state.
-  manage_master_user_password = true
+  db_name                     = var.db_name # database created inside
+  username                    = var.username
+  manage_master_user_password = true # RDS makes the password, keeps it in Secrets Manager
 
-  # Where it lives and who can reach it
-  db_subnet_group_name   = var.db_subnet_group_name
-  vpc_security_group_ids = var.vpc_security_group_ids
-  publicly_accessible    = false
+  db_subnet_group_name   = var.db_subnet_group_name   # which subnets it can live in
+  vpc_security_group_ids = var.vpc_security_group_ids # who can connect
+  publicly_accessible    = false                      # no public IP
 
-  # LAB: destroyed every session, so no protection and no leftover snapshot.
-  # PRODUCTION: deletion_protection = true, skip_final_snapshot = false, multi_az = true.
-  deletion_protection = false
-  skip_final_snapshot = true
+  deletion_protection = false # lab only; prod: true
+  skip_final_snapshot = true  # lab only; prod: false (keep a backup on delete)
 
   tags = {
     Name = var.name
