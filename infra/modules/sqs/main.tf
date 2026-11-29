@@ -1,25 +1,31 @@
-# Dead-letter queue: where messages go after max_receive_count failed attempts.
-# Kept 14 days (the maximum) so someone has time to investigate.
+# DLQ = a normal queue that holds messages that failed too many times.
 resource "aws_sqs_queue" "dlq" {
   name                      = "${var.name}-dlq"
-  message_retention_seconds = 1209600 # 14 days
-  sqs_managed_sse_enabled   = true    # encryption at rest with an AWS-managed key (free)
+  message_retention_seconds = 1209600 # keep failed messages 14 days (max), time to look at them
+  sqs_managed_sse_enabled   = true    # encrypted; AWS handles the key, free
 
   tags = {
     Name = "${var.name}-dlq"
   }
 }
 
-# Main queue (Standard: at-least-once delivery, best-effort order).
-# The worker is idempotent, so occasional duplicates are harmless.
+# Main queue: API puts messages here, worker takes them.
 resource "aws_sqs_queue" "main" {
-  name                       = var.name
-  visibility_timeout_seconds = var.visibility_timeout_seconds
-  receive_wait_time_seconds  = 20 # long polling: wait up to 20s for messages = fewer, cheaper calls
-  sqs_managed_sse_enabled    = true
+  name = var.name
 
-  # Retry + DLQ: after max_receive_count receives without a delete, SQS moves
-  # the message to the DLQ. jsonencode turns the HCL map into the JSON AWS expects.
+  # When a worker takes a message, it is hidden this long.
+  # Worker finishes in time -> deletes it. Worker fails -> it comes back for another try.
+  # Must be longer than the slowest job, or two workers do the same job.
+  visibility_timeout_seconds = var.visibility_timeout_seconds
+
+  # Queue empty? Worker waits up to 20s for a message instead of asking again and again.
+  # Fewer calls = cheaper. Has nothing to do with retries.
+  receive_wait_time_seconds = 20
+
+  sqs_managed_sse_enabled = true
+
+  # Retry rule: a message gets max_receive_count tries.
+  # After that it moves to the DLQ instead of coming back again.
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.dlq.arn
     maxReceiveCount     = var.max_receive_count
@@ -30,7 +36,7 @@ resource "aws_sqs_queue" "main" {
   }
 }
 
-# Only our main queue may use this DLQ as its dead-letter target.
+# Lock on the DLQ: only our main queue may send failed messages into it.
 resource "aws_sqs_queue_redrive_allow_policy" "dlq" {
   queue_url = aws_sqs_queue.dlq.id
 
