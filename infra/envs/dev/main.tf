@@ -137,3 +137,20 @@ module "sqs" {
   source = "../../modules/sqs"
   name   = "taskforge-dev-task-events"
 }
+
+# Subnet group for RDS: both private subnets (2 AZs required by AWS).
+module "db_subnet_group" {
+  source     = "../../modules/db-subnet-group"
+  name       = "taskforge-dev-db"
+  subnet_ids = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
+}
+
+# PostgreSQL 16, smallest size, single-AZ (lab: cut cost on availability).
+module "rds" {
+  source                 = "../../modules/rds"
+  name                   = "taskforge-dev"
+  db_name                = "taskforge"
+  username               = "taskforge"
+  db_subnet_group_name   = module.db_subnet_group.name
+  vpc_security_group_ids = [module.sg_rds.sg_id]
+}
