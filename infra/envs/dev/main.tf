@@ -285,3 +285,12 @@ resource "aws_iam_role_policy" "worker" {
   role   = aws_iam_role.worker.id
   policy = data.aws_iam_policy_document.worker.json
 }
+
+# ---------- ECS cluster ----------
+# Lab: Spot for all services (tasks are stateless; a stopped task is replaced). Prod: FARGATE.
+module "ecs_cluster" {
+  source             = "../../modules/ecs-cluster"
+  name               = "taskforge-dev"
+  container_insights = "disabled" # prod: "enabled"
+  capacity_provider  = "FARGATE_SPOT"
+}
