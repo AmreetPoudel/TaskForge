@@ -205,6 +205,10 @@ resource "aws_iam_role" "ecs_execution" {
 }
 
 # Permission policy: WHAT ECS can do while starting/running our tasks.
+#i)   login           → GetAuthorizationToken on "*"
+#ii)  pull image      → only backend + frontend repos
+#iii) logs            → only our 3 log groups
+#iv)  DB password     → only the RDS secret
 resource "aws_iam_role_policy" "ecs_execution" {
   name = "taskforge-dev-ecs-execution"
   role = aws_iam_role.ecs_execution.id
@@ -249,6 +253,8 @@ resource "aws_iam_role_policy" "ecs_execution" {
 }
 
 # ---------- Role 2: api task role (used by the api code) ----------
+#Role 2  api        → code: send to queue
+
 resource "aws_iam_role" "api" {
   name = "taskforge-dev-api"
 
@@ -282,6 +288,8 @@ resource "aws_iam_role_policy" "api" {
 }
 
 # ---------- Role 3: worker task role (used by the worker code) ----------
+#Role 3  worker     → code: receive + delete from queue
+
 resource "aws_iam_role" "worker" {
   name = "taskforge-dev-worker"
 
