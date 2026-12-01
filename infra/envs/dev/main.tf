@@ -182,108 +182,136 @@ module "log_worker" {
   name   = "/ecs/taskforge-dev/worker"
 }
 
-# ---------- IAM: trust policy shared by all 3 ECS roles ----------
+# ---------- IAM ----------
+# Reads our account ID (same as `aws sts get-caller-identity`), used in trust policies.
 data "aws_caller_identity" "current" {}
 
-# WHO can assume the roles: ECS tasks, only when acting for our account.
-data "aws_iam_policy_document" "ecs_trust" {
-  statement {
-    actions = ["sts:AssumeRole"]
-
-    principals {
-      type        = "Service"
-      identifiers = ["ecs-tasks.amazonaws.com"]
-    }
-
-    # Blocks "confused deputy": ECS can't use our roles for another account.
-    condition {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [data.aws_caller_identity.current.account_id]
-    }
-  }
-}
-
-# ---------- IAM: execution role (used by ECS to start tasks, shared) ----------
-data "aws_iam_policy_document" "ecs_execution" {
-  # ECR login token: registry-wide, cannot be limited to one repo.
-  statement {
-    actions   = ["ecr:GetAuthorizationToken"]
-    resources = ["*"]
-  }
-
-  statement {
-    actions = [
-      "ecr:BatchGetImage",
-      "ecr:GetDownloadUrlForLayer",
-      "ecr:BatchCheckLayerAvailability",
-    ]
-    resources = [module.ecr_backend.repository_arn, module.ecr_frontend.repository_arn]
-  }
-
-  # ":*" = any log stream inside the group (one stream per task).
-  statement {
-    actions = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = [
-      "${module.log_frontend.arn}:*",
-      "${module.log_api.arn}:*",
-      "${module.log_worker.arn}:*",
-    ]
-  }
-
-  # ECS reads the DB password and injects it as DB_PASSWORD at task start.
-  statement {
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [module.rds.master_user_secret_arn]
-  }
-}
-
+# ---------- Role 1: execution role (used by ECS itself, shared by all 3 services) ----------
 resource "aws_iam_role" "ecs_execution" {
-  name               = "taskforge-dev-ecs-execution"
-  assume_role_policy = data.aws_iam_policy_document.ecs_trust.json
+  name = "taskforge-dev-ecs-execution"
+
+  # Trust policy: WHO may ask for this role's keys -> ECS, only for our account.
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "ecs-tasks.amazonaws.com" }
+      Condition = {
+        StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id }
+      }
+    }]
+  })
 }
 
+# Permission policy: WHAT ECS can do while starting/running our tasks.
 resource "aws_iam_role_policy" "ecs_execution" {
-  name   = "taskforge-dev-ecs-execution"
-  role   = aws_iam_role.ecs_execution.id
-  policy = data.aws_iam_policy_document.ecs_execution.json
+  name = "taskforge-dev-ecs-execution"
+  role = aws_iam_role.ecs_execution.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        # ECR login token: registry-wide, cannot be limited to one repo.
+        Effect   = "Allow"
+        Action   = "ecr:GetAuthorizationToken"
+        Resource = "*"
+      },
+      {
+        # Pull images from our 2 repos only.
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:BatchCheckLayerAvailability",
+        ]
+        Resource = [module.ecr_backend.repository_arn, module.ecr_frontend.repository_arn]
+      },
+      {
+        # Write container logs. ":*" = any log stream inside the group (one per task).
+        Effect = "Allow"
+        Action = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = [
+          "${module.log_frontend.arn}:*",
+          "${module.log_api.arn}:*",
+          "${module.log_worker.arn}:*",
+        ]
+      },
+      {
+        # Read the DB password; ECS injects it as DB_PASSWORD at task start.
+        Effect   = "Allow"
+        Action   = "secretsmanager:GetSecretValue"
+        Resource = module.rds.master_user_secret_arn
+      },
+    ]
+  })
 }
 
-# ---------- IAM: task roles (used by our app code) ----------
-data "aws_iam_policy_document" "api" {
-  statement {
-    actions   = ["sqs:SendMessage"]
-    resources = [module.sqs.queue_arn]
-  }
-}
-
+# ---------- Role 2: api task role (used by the api code) ----------
 resource "aws_iam_role" "api" {
-  name               = "taskforge-dev-api"
-  assume_role_policy = data.aws_iam_policy_document.ecs_trust.json
+  name = "taskforge-dev-api"
+
+  # Trust policy: same as above -> ECS asks for the keys on behalf of the api.
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "ecs-tasks.amazonaws.com" }
+      Condition = {
+        StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id }
+      }
+    }]
+  })
 }
 
+# Permission policy: api only sends messages to the queue.
 resource "aws_iam_role_policy" "api" {
-  name   = "taskforge-dev-api"
-  role   = aws_iam_role.api.id
-  policy = data.aws_iam_policy_document.api.json
+  name = "taskforge-dev-api"
+  role = aws_iam_role.api.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "sqs:SendMessage"
+      Resource = module.sqs.queue_arn
+    }]
+  })
 }
 
-data "aws_iam_policy_document" "worker" {
-  statement {
-    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage"]
-    resources = [module.sqs.queue_arn]
-  }
-}
-
+# ---------- Role 3: worker task role (used by the worker code) ----------
 resource "aws_iam_role" "worker" {
-  name               = "taskforge-dev-worker"
-  assume_role_policy = data.aws_iam_policy_document.ecs_trust.json
+  name = "taskforge-dev-worker"
+
+  # Trust policy: same as above -> ECS asks for the keys on behalf of the worker.
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "ecs-tasks.amazonaws.com" }
+      Condition = {
+        StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id }
+      }
+    }]
+  })
 }
 
+# Permission policy: worker only receives and deletes messages.
 resource "aws_iam_role_policy" "worker" {
-  name   = "taskforge-dev-worker"
-  role   = aws_iam_role.worker.id
-  policy = data.aws_iam_policy_document.worker.json
+  name = "taskforge-dev-worker"
+  role = aws_iam_role.worker.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage"]
+      Resource = module.sqs.queue_arn
+    }]
+  })
 }
 
 # ---------- ECS cluster ----------
