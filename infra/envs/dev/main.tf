@@ -330,3 +330,69 @@ module "ecs_cluster" {
   container_insights = "disabled" # prod: "enabled"
   capacity_provider  = "FARGATE_SPOT"
 }
+
+# ---------- ECS services (task definition + service each) ----------
+module "svc_frontend" {
+  source             = "../../modules/ecs-service"
+  name               = "taskforge-dev-frontend"
+  cluster_arn        = module.ecs_cluster.cluster_arn
+  image              = "${module.ecr_frontend.repository_url}:${var.frontend_image_tag}"
+  container_port     = 8080
+  execution_role_arn = aws_iam_role.ecs_execution.arn
+  # no task_role_arn: nginx calls no AWS APIs
+  log_group_name     = module.log_frontend.name
+  subnet_ids         = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
+  security_group_ids = [module.sg_frontend.sg_id]
+}
+
+module "svc_api" {
+  source             = "../../modules/ecs-service"
+  name               = "taskforge-dev-api"
+  cluster_arn        = module.ecs_cluster.cluster_arn
+  image              = "${module.ecr_backend.repository_url}:${var.backend_image_tag}"
+  container_port     = 8000
+  execution_role_arn = aws_iam_role.ecs_execution.arn
+  task_role_arn      = aws_iam_role.api.arn
+  log_group_name     = module.log_api.name
+  subnet_ids         = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
+  security_group_ids = [module.sg_api.sg_id]
+
+  environment = {
+    DB_HOST           = module.rds.endpoint
+    DB_USER           = "taskforge"
+    DB_NAME           = "taskforge"
+    DB_SSLMODE        = "require"
+    QUEUE_URL         = module.sqs.queue_url
+    AWS_REGION        = "ap-south-1"
+    MAX_RECEIVE_COUNT = tostring(module.sqs.max_receive_count)
+  }
+  secrets = {
+    DB_PASSWORD = "${module.rds.master_user_secret_arn}:password::" # only the "password" key of the secret JSON
+  }
+}
+
+module "svc_worker" {
+  source             = "../../modules/ecs-service"
+  name               = "taskforge-dev-worker"
+  cluster_arn        = module.ecs_cluster.cluster_arn
+  image              = "${module.ecr_backend.repository_url}:${var.backend_image_tag}" # same image as api
+  command            = ["python", "-m", "taskforge.worker"]                            # different command
+  execution_role_arn = aws_iam_role.ecs_execution.arn
+  task_role_arn      = aws_iam_role.worker.arn
+  log_group_name     = module.log_worker.name
+  subnet_ids         = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
+  security_group_ids = [module.sg_worker.sg_id]
+
+  environment = {
+    DB_HOST           = module.rds.endpoint
+    DB_USER           = "taskforge"
+    DB_NAME           = "taskforge"
+    DB_SSLMODE        = "require"
+    QUEUE_URL         = module.sqs.queue_url
+    AWS_REGION        = "ap-south-1"
+    MAX_RECEIVE_COUNT = tostring(module.sqs.max_receive_count)
+  }
+  secrets = {
+    DB_PASSWORD = "${module.rds.master_user_secret_arn}:password::"
+  }
+}

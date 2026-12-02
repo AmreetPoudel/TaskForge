@@ -19,3 +19,8 @@ output "dlq_arn" {
   value       = aws_sqs_queue.dlq.arn
   description = "ARN of the dead-letter queue."
 }
+
+output "max_receive_count" {
+  value       = var.max_receive_count
+  description = "Tries before DLQ. Pass to the worker as MAX_RECEIVE_COUNT so they always match."
+}
