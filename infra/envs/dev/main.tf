@@ -331,6 +331,21 @@ module "ecs_cluster" {
   capacity_provider  = "FARGATE_SPOT"
 }
 
+# ---------- ALB: public entry point ----------
+# /api/* -> api target group; everything else -> frontend (default).
+module "alb" {
+  source              = "../../modules/alb"
+  name                = "taskforge-dev"
+  vpc_id              = module.vpc.vpc_id
+  subnet_ids          = [module.subnet_public_a.subnet_id, module.subnet_public_b.subnet_id]
+  security_group_ids  = [module.sg_alb.sg_id]
+  default_port        = 8080
+  default_health_path = "/healthz"
+  path_rules = [
+    { name = "api", path = "/api/*", port = 8000, health_path = "/api/healthz" },
+  ]
+}
+
 # ---------- ECS services (task definition + service each) ----------
 module "svc_frontend" {
   source             = "../../modules/ecs-service"
@@ -343,6 +358,8 @@ module "svc_frontend" {
   log_group_name     = module.log_frontend.name
   subnet_ids         = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
   security_group_ids = [module.sg_frontend.sg_id]
+  target_group_arn   = module.alb.default_target_group_arn
+  depends_on         = [module.alb] # target group must be attached to the ALB listener first
 }
 
 module "svc_api" {
@@ -356,6 +373,8 @@ module "svc_api" {
   log_group_name     = module.log_api.name
   subnet_ids         = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
   security_group_ids = [module.sg_api.sg_id]
+  target_group_arn   = module.alb.path_target_group_arns["api"]
+  depends_on         = [module.alb]
 
   environment = {
     DB_HOST           = module.rds.endpoint
