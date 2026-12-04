@@ -23,6 +23,14 @@ flowchart LR
 - **Security:** least-privilege IAM: one execution role for ECS, separate task roles for API (send) and worker (receive/delete), no access keys
 - **Infra:** Terraform with small reusable modules, S3 remote state
 
+**Full architecture**
+
+![TaskForge on AWS ECS Fargate](images/architecture-ecs.png)
+
+**IAM roles: who assumes what, and what each role can do**
+
+![ECS IAM roles](images/iam-roles.png)
+
 ## Branches
 
 | Branch | Contents |
