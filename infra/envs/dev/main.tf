@@ -359,7 +359,12 @@ module "svc_frontend" {
   subnet_ids         = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
   security_group_ids = [module.sg_frontend.sg_id]
   target_group_arn   = module.alb.default_target_group_arn
-  depends_on         = [module.alb] # target group must be attached to the ALB listener first
+  # Wait for: ALB listener (target group must be attached first) and the role's
+  # permission policy (a role referenced by ARN doesn't wait for its policy).
+  depends_on = [
+    module.alb,
+    aws_iam_role_policy.ecs_execution,
+  ]
 }
 
 module "svc_api" {
@@ -374,7 +379,11 @@ module "svc_api" {
   subnet_ids         = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
   security_group_ids = [module.sg_api.sg_id]
   target_group_arn   = module.alb.path_target_group_arns["api"]
-  depends_on         = [module.alb]
+  depends_on = [
+    module.alb,
+    aws_iam_role_policy.ecs_execution,
+    aws_iam_role_policy.api,
+  ]
 
   environment = {
     DB_HOST           = module.rds.endpoint
@@ -401,6 +410,10 @@ module "svc_worker" {
   log_group_name     = module.log_worker.name
   subnet_ids         = [module.subnet_private_a.subnet_id, module.subnet_private_b.subnet_id]
   security_group_ids = [module.sg_worker.sg_id]
+  depends_on = [
+    aws_iam_role_policy.ecs_execution,
+    aws_iam_role_policy.worker,
+  ]
 
   environment = {
     DB_HOST           = module.rds.endpoint
